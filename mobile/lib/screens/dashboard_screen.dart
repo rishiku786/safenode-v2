@@ -91,9 +91,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
           _alerts = SocketService.mergeAlertsByVersion(_alerts, [updated]);
         });
       });
+      unawaited(_notifications.setupPush(role: 'worker', api: _api));
     }
 
-    await _notifications.setupPush(role: 'worker', api: _api);
     await _loadProfileAndAlerts();
   }
 

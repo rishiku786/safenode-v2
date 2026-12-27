@@ -101,9 +101,9 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
         });
       });
       _grantSub = _socket.onAssignmentGranted.listen((_) => _loadData());
+      unawaited(_notifications.setupPush(role: 'supervisor', api: _api));
     }
 
-    await _notifications.setupPush(role: 'supervisor', api: _api);
     await _loadData();
   }
 
