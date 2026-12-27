@@ -99,12 +99,21 @@ void main() {
     expect(find.text('Worker One (EMP-001) — Block-1'), findsOneWidget);
     expect(find.text('MANUAL_SOS — Worker One'), findsOneWidget);
 
-    // Scroll down to verify older alert in the ListView
-    await tester.scrollUntilVisible(find.text('FALL_DETECTED — Worker One'), 200);
+    // Scroll down to verify older alert in the outer vertical ListView
+    final verticalScrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('FALL_DETECTED — Worker One'),
+      200,
+      scrollable: verticalScrollable,
+    );
     expect(find.text('FALL_DETECTED — Worker One'), findsOneWidget);
 
     // Scroll back up to filter chips and filter to SENT only
-    await tester.scrollUntilVisible(find.widgetWithText(ChoiceChip, 'SENT').last, -200);
+    await tester.scrollUntilVisible(
+      find.widgetWithText(ChoiceChip, 'SENT').last,
+      -200,
+      scrollable: verticalScrollable,
+    );
     await tester.tap(find.widgetWithText(ChoiceChip, 'SENT').last);
     await tester.pumpAndSettle();
     expect(find.text('MANUAL_SOS — Worker One'), findsOneWidget);
