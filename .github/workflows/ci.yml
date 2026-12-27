@@ -1,4 +1,4 @@
-name: SafeNode Backend CI
+name: SafeNode CI
 
 on:
   push:
@@ -6,18 +6,21 @@ on:
   pull_request:
     branches: [main, master]
 
+permissions:
+  contents: read
+
 jobs:
-  backend-tests:
+  backend:
+    name: Backend Tests & Coverage
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: backend
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -27,12 +30,131 @@ jobs:
       - name: Install backend dependencies
         run: npm ci
 
-      - name: Run AI detection unit tests
+      - name: Run standalone detection tests
         run: npm test
 
-      - name: Run API, Authz, Socket.IO, Reliability & Perf tests
+      - name: Run Jest API, Authz, Socket.IO, Reliability, Perf & Coverage
         env:
           NODE_ENV: test
           JWT_SECRET: ci_ephemeral_test_secret_only
           ALERT_CANCEL_WINDOW_MS: '60000'
-        run: npm run test:api
+        run: npm run test:coverage
+
+      - name: Upload backend coverage artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: backend/coverage/
+
+  flutter:
+    name: Flutter Analyze & Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.0'
+          channel: 'stable'
+          cache: true
+
+      - name: Resolve Flutter dependencies
+        run: flutter pub get
+
+      - name: Run Flutter static analysis
+        run: flutter analyze
+
+      - name: Run Flutter unit and widget tests
+        run: flutter test
+
+      - name: Build debug APK when Gradle wrapper is present
+        run: |
+          if [ -f "android/app/build.gradle" ] || [ -f "android/app/build.gradle.kts" ]; then
+            flutter build apk --debug
+          else
+            echo "Skipping flutter build apk --debug: android Gradle wrapper files not present in repository."
+          fi
+
+  docker:
+    name: Docker Compose Smoke Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Docker Compose configuration
+        run: docker compose config -q
+
+      - name: Build and start containers
+        run: docker compose up --build -d
+
+      - name: Wait for backend readiness
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:5000/ready; then
+              echo ""
+              echo "Backend is ready."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Backend failed to become ready in time."
+          exit 1
+
+      - name: Run API smoke check against Dockerized backend
+        run: |
+          curl -fsS http://127.0.0.1:5000/health
+          curl -fsS http://127.0.0.1:5000/api-docs.json | grep -q "SafeNode"
+          curl -fsS -X POST http://127.0.0.1:5000/api/auth/supervisor/register \
+            -H "Content-Type: application/json" \
+            -d '{"name":"CI Smoke Admin","email":"ci-smoke@example.test","phone":"9000000000","password":"ci-smoke-password","site":"CI-Site"}'
+
+      - name: Collect container diagnostics on failure
+        if: failure()
+        run: |
+          docker compose ps
+          docker compose logs --tail=100
+
+      - name: Cleanup containers and temporary volumes
+        if: always()
+        run: docker compose down -v
+
+  api-docs:
+    name: OpenAPI & Docs Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Validate OpenAPI YAML and Postman JSON
+        run: |
+          node -e "
+            const fs = require('fs');
+            const yaml = require('./backend/node_modules/js-yaml');
+            const spec = yaml.load(fs.readFileSync('docs/openapi.yaml', 'utf8'));
+            if (!spec || !spec.openapi || !spec.paths || Object.keys(spec.paths).length < 20) {
+              throw new Error('Invalid OpenAPI spec');
+            }
+            const postman = JSON.parse(fs.readFileSync('docs/postman_collection.json', 'utf8'));
+            if (!postman.item || postman.item.length === 0) {
+              throw new Error('Invalid Postman collection');
+            }
+            console.log('Validated OpenAPI paths:', Object.keys(spec.paths).length);
+          "

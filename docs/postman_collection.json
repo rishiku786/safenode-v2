@@ -1,0 +1,170 @@
+{
+  "info": {
+    "name": "SafeNode V2 API (Synthetic Demo Collection)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Synthetic demo collection for SafeNode V2. Set baseUrl=http://localhost:5000 and populate JWT variables from login responses."
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000" },
+    { "key": "supervisorToken", "value": "" },
+    { "key": "workerToken", "value": "" },
+    { "key": "supervisorId", "value": "" },
+    { "key": "workerId", "value": "" },
+    { "key": "alertId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Health & Readiness",
+      "item": [
+        {
+          "name": "GET /health",
+          "request": { "method": "GET", "url": "{{baseUrl}}/health" }
+        },
+        {
+          "name": "GET /ready",
+          "request": { "method": "GET", "url": "{{baseUrl}}/ready" }
+        },
+        {
+          "name": "GET /metrics",
+          "request": { "method": "GET", "url": "{{baseUrl}}/metrics" }
+        }
+      ]
+    },
+    {
+      "name": "2. Auth (Synthetic Accounts)",
+      "item": [
+        {
+          "name": "Register Supervisor A1",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/auth/supervisor/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Admin One\",\"email\":\"a1@example.test\",\"phone\":\"9000000001\",\"password\":\"demo-pass-a1\",\"site\":\"Mine Block-1\"}"
+            }
+          }
+        },
+        {
+          "name": "Login Supervisor A1",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/auth/supervisor/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"a1@example.test\",\"password\":\"demo-pass-a1\"}"
+            }
+          }
+        },
+        {
+          "name": "Register Worker U1 (linked to A1)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/auth/worker/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":\"Worker One\",\"employeeId\":\"EMP-001\",\"email\":\"u1@example.test\",\"phone\":\"8000000001\",\"password\":\"demo-pass-u1\",\"site\":\"Mine Block-1\",\"supervisorId\":\"{{supervisorId}}\"}"
+            }
+          }
+        },
+        {
+          "name": "Login Worker U1",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/auth/worker/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"u1@example.test\",\"password\":\"demo-pass-u1\"}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Sensors & Alerts",
+      "item": [
+        {
+          "name": "POST /api/sensors/data (Normal Walking)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{workerToken}}" }
+            ],
+            "url": "{{baseUrl}}/api/sensors/data",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"eventId\":\"postman-sensor-1\",\"accel\":{\"x\":1.2,\"y\":9.5,\"z\":1.8},\"gyro\":{\"x\":0.1,\"y\":0.1,\"z\":0.05},\"gps\":{\"lat\":28.6139,\"lng\":77.2090,\"accuracy\":5}}"
+            }
+          }
+        },
+        {
+          "name": "POST /api/alerts/sos (Idempotent SOS)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{workerToken}}" }
+            ],
+            "url": "{{baseUrl}}/api/alerts/sos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"eventId\":\"postman-sos-1\",\"gps\":{\"lat\":28.6139,\"lng\":77.2090}}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/alerts (Supervisor)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{supervisorToken}}" }],
+            "url": "{{baseUrl}}/api/alerts"
+          }
+        },
+        {
+          "name": "GET /api/alerts/sync",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{supervisorToken}}" }],
+            "url": "{{baseUrl}}/api/alerts/sync?limit=50"
+          }
+        },
+        {
+          "name": "PATCH /api/alerts/:id/acknowledge",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{supervisorToken}}" }],
+            "url": "{{baseUrl}}/api/alerts/{{alertId}}/acknowledge"
+          }
+        },
+        {
+          "name": "PATCH /api/alerts/:id/resolve",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{supervisorToken}}" }
+            ],
+            "url": "{{baseUrl}}/api/alerts/{{alertId}}/resolve",
+            "body": { "mode": "raw", "raw": "{\"notes\":\"Verified safe\"}" }
+          }
+        },
+        {
+          "name": "PATCH /api/alerts/:id/cancel (Worker False Alert)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{workerToken}}" }
+            ],
+            "url": "{{baseUrl}}/api/alerts/{{alertId}}/cancel",
+            "body": { "mode": "raw", "raw": "{\"reason\":\"Accidental press\"}" }
+          }
+        }
+      ]
+    }
+  ]
+}

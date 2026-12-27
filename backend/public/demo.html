@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SafeNode V2 — Isolated Recruiter Demo</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #f3f6fb; color: #1a2332; }
+    header { background: #1565c0; color: #fff; padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; }
+    .badge { background: #ff9800; color: #111; padding: 4px 10px; border-radius: 999px; font-weight: 700; font-size: 12px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; padding: 20px; max-width: 1200px; margin: 0 auto; }
+    .card { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    h2 { margin-top: 0; font-size: 18px; color: #1565c0; }
+    button { border: none; border-radius: 8px; padding: 9px 14px; margin: 4px 4px 4px 0; cursor: pointer; font-weight: 600; background: #1565c0; color: #fff; }
+    button.danger { background: #d32f2f; }
+    button.warn { background: #ef6c00; }
+    button.secondary { background: #455a64; }
+    pre { background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px; max-height: 280px; overflow: auto; font-size: 12px; }
+    .alert-row { border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <strong>SafeNode V2 — Real-Time Safety Monitoring Demo</strong>
+      <div style="font-size:13px;opacity:.9">Uses actual Express API, MongoDB &amp; Socket.IO in isolated local mode</div>
+    </div>
+    <span class="badge">SIMULATED DEMO DATA ONLY</span>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <h2>1. Synthetic Setup &amp; Worker Panel (U1 → A1)</h2>
+      <p id="setupStatus">Not initialized. Click Setup Synthetic Accounts first.</p>
+      <button id="btnSetup">Setup Synthetic Accounts (A1, A2, U1)</button>
+      <button id="btnNormal" class="secondary">Send Normal Reading</button>
+      <button id="btnFall" class="warn">Simulate 3-Stage Fall</button>
+      <button id="btnSos" class="danger">Simulate SOS (New eventId)</button>
+      <button id="btnDup" class="secondary">Replay Duplicate SOS</button>
+      <h3>Last Sensor Payload</h3>
+      <pre id="sensorPreview">{}</pre>
+    </div>
+
+    <div class="card">
+      <h2>2. Supervisor Panel (A1 Authorized vs A2 Isolated)</h2>
+      <p id="sockStatus">Socket.IO: Disconnected</p>
+      <button id="btnDisconnect" class="warn">Simulate A1 Disconnect</button>
+      <button id="btnReconnect">Reconnect A1 &amp; Sync Missed</button>
+      <h3>A1 Alerts Timeline</h3>
+      <div id="alertsList">No alerts yet.</div>
+      <h3>A2 Cross-Tenant Isolation</h3>
+      <p id="a2Status">A2 received 0 U1 events.</p>
+    </div>
+
+    <div class="card" style="grid-column: 1 / -1;">
+      <h2>3. Real-Time Event &amp; API Log</h2>
+      <pre id="eventLog"></pre>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/demo-assets/demo.js"></script>
+</body>
+</html>

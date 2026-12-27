@@ -75,6 +75,7 @@ router.post('/data', verifyToken, requireRole('worker'), async (req, res) => {
       isFall:     detection.isFall,
       isInactive: detection.isInactive
     });
+    incrementCounter('sensorReadingsProcessed');
 
     // ── Update worker lastSeen ────────────────────────────────
     await Worker.findByIdAndUpdate(workerId, { lastSeen: new Date() });
@@ -117,6 +118,7 @@ router.post('/data', verifyToken, requireRole('worker'), async (req, res) => {
           timestamp: now,
           updatedAt: now,
         });
+        incrementCounter('alertsCreated');
 
         await deliverAlertWithRetry(alert._id);
 
@@ -214,6 +216,7 @@ router.post('/batch', verifyToken, requireRole('worker'), async (req, res) => {
           isFall: detection.isFall,
           isInactive: detection.isInactive
         });
+        incrementCounter('sensorReadingsProcessed');
 
         let createdAlertId = null;
         if (detection.isFall || detection.isInactive) {
@@ -239,6 +242,7 @@ router.post('/batch', verifyToken, requireRole('worker'), async (req, res) => {
               timestamp: now,
               updatedAt: now,
             });
+            incrementCounter('alertsCreated');
             createdAlertId = alert._id;
             await deliverAlertWithRetry(alert._id);
             alertsTriggered += 1;

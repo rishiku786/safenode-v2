@@ -14,8 +14,8 @@ services:
 
   backend:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/Dockerfile
     restart: unless-stopped
     ports:
       - "5000:5000"
@@ -26,6 +26,8 @@ services:
       JWT_SECRET: local_dev_change_me_not_for_production
       ALERT_CANCEL_WINDOW_MS: "60000"
       ALERT_RETRY_MAX: "3"
+      ENABLE_SWAGGER: "true"
+      ENABLE_DEMO: "true"
     depends_on:
       mongo:
         condition: service_healthy

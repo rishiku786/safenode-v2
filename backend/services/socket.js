@@ -7,6 +7,7 @@ const mongoose = require('mongoose');
 const { Server } = require('socket.io');
 const { verifyJwtToken } = require('../middleware/auth');
 const { Worker, Supervisor, Alert } = require('../models');
+const { setGauge } = require('./metrics');
 
 let ioInstance = null;
 
@@ -89,6 +90,13 @@ function initSocket(httpServer) {
     } else if (actor.role === 'worker') {
       socket.join(workerRoom(actor.id));
     }
+    setGauge('activeSocketConnections', io.engine.clientsCount);
+
+    socket.on('disconnect', () => {
+      if (ioInstance) {
+        setGauge('activeSocketConnections', ioInstance.engine.clientsCount);
+      }
+    });
 
     // Revalidate current assignment on explicit reconnect/sync request
     socket.on('assignment:refresh', async (ack) => {
@@ -269,6 +277,7 @@ async function closeSocket() {
     await ioInstance.close();
     ioInstance = null;
   }
+  setGauge('activeSocketConnections', 0);
 }
 
 module.exports = {

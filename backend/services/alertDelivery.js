@@ -99,6 +99,7 @@ async function deliverAlertWithRetry(alertId, options = {}) {
     }
 
     attempts = attempt;
+    incrementCounter('notificationAttempts');
     if (attempt > 1) {
       incrementCounter('retried');
     }
@@ -130,6 +131,7 @@ async function deliverAlertWithRetry(alertId, options = {}) {
       return { status: 'SKIPPED', attempts };
     }
 
+    incrementCounter('notificationFailures');
     lastError = (result && result.error) || 'Notification delivery failed';
     await Alert.findByIdAndUpdate(alertId, {
       $set: { deliveryAttempts: attempts, lastDeliveryError: lastError },
@@ -199,8 +201,35 @@ async function releaseIdempotencyReceipt(receiptId) {
   await EventReceipt.deleteOne({ _id: receiptId, status: 'IN_PROGRESS' });
 }
 
+/**
+ * Recover recent non-terminal alerts that remained PENDING or EMITTED
+ * across a backend restart (rechecks status & supervisor assignment before sending).
+ */
+async function recoverPendingAlertDeliveries(options = {}) {
+  const { maxAttempts } = getRetryConfig(options);
+  const windowMs = Number.isFinite(options.windowMs) ? options.windowMs : 15 * 60 * 1000;
+  const cutoff = new Date(Date.now() - windowMs);
+
+  const pendingAlerts = await Alert.find({
+    status: { $in: ['SENT', 'ACKNOWLEDGED'] },
+    deliveryStatus: { $in: ['PENDING', 'EMITTED'] },
+    deliveryAttempts: { $lt: maxAttempts },
+    timestamp: { $gte: cutoff },
+  })
+    .sort({ timestamp: 1 })
+    .limit(50)
+    .select('_id');
+
+  const results = [];
+  for (const item of pendingAlerts) {
+    results.push(await deliverAlertWithRetry(item._id, options));
+  }
+  return results;
+}
+
 module.exports = {
   deliverAlertWithRetry,
+  recoverPendingAlertDeliveries,
   claimIdempotencyReceipt,
   completeIdempotencyReceipt,
   releaseIdempotencyReceipt,

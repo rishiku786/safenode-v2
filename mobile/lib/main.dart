@@ -1,27 +1,17 @@
 // ============================================================
-// SafeNode — Flutter Mobile App
-// main.dart
+// SafeNode — Flutter Mobile App Entry
 // ============================================================
 
 import 'package:flutter/material.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'screens/login_screen.dart';
 import 'screens/dashboard_screen.dart';
+import 'screens/login_screen.dart';
+import 'screens/supervisor_dashboard_screen.dart';
 import 'services/auth_service.dart';
-
-final FlutterLocalNotificationsPlugin localNotifications =
-    FlutterLocalNotificationsPlugin();
+import 'services/notification_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  // Init local notifications
-  const AndroidInitializationSettings androidInit =
-      AndroidInitializationSettings('@mipmap/ic_launcher');
-  await localNotifications.initialize(
-    const InitializationSettings(android: androidInit),
-  );
-
+  await NotificationService.initializeLocalNotifications();
   runApp(const SafeNodeApp());
 }
 
@@ -54,6 +44,7 @@ class AppEntry extends StatefulWidget {
 class _AppEntryState extends State<AppEntry> {
   bool _loading = true;
   bool _loggedIn = false;
+  String _role = 'worker';
 
   @override
   void initState() {
@@ -63,8 +54,11 @@ class _AppEntryState extends State<AppEntry> {
 
   Future<void> _checkLogin() async {
     final token = await AuthService.getToken();
+    final role = await AuthService.getRole();
+    if (!mounted) return;
     setState(() {
-      _loggedIn = token != null;
+      _loggedIn = token != null && token.isNotEmpty;
+      _role = role;
       _loading = false;
     });
   }
@@ -76,6 +70,11 @@ class _AppEntryState extends State<AppEntry> {
         body: Center(child: CircularProgressIndicator()),
       );
     }
-    return _loggedIn ? const DashboardScreen() : const LoginScreen();
+    if (!_loggedIn) {
+      return const LoginScreen();
+    }
+    return _role == 'supervisor'
+        ? const SupervisorDashboardScreen()
+        : const DashboardScreen();
   }
 }

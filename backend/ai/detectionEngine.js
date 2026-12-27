@@ -33,20 +33,52 @@ const THRESHOLDS = {
 };
 
 // ── Worker state store (in-memory, keyed by workerId) ────────
-// In production: use Redis for multi-instance deployments
+// In production multi-instance setups, external shared state would be required;
+// single-instance memory is bounded via idle TTL and max capacity cleanup.
 const workerStates = new Map();
+const DEFAULT_STATE_TTL_MS = 10 * 60 * 1000;
+const DEFAULT_MAX_STATES = 10000;
+
+function cleanupStaleStates(now = Date.now(), maxIdleMs = DEFAULT_STATE_TTL_MS, maxEntries = DEFAULT_MAX_STATES) {
+  for (const [id, st] of workerStates.entries()) {
+    const lastActive = st.lastAccessTime || st.lastMotionTime || 0;
+    if (now - lastActive > maxIdleMs) {
+      workerStates.delete(id);
+    }
+  }
+  while (workerStates.size > maxEntries) {
+    const oldestKey = workerStates.keys().next().value;
+    if (oldestKey === undefined) break;
+    workerStates.delete(oldestKey);
+  }
+}
 
 function getWorkerState(workerId, initTime) {
+  const now = initTime || Date.now();
+  if (workerStates.size > DEFAULT_MAX_STATES) {
+    cleanupStaleStates(now);
+  }
   if (!workerStates.has(workerId)) {
     workerStates.set(workerId, {
       recentSamples: [],         // last N sensor readings
       freeFallTime: null,        // timestamp when free-fall detected
       impactTime: null,          // timestamp when impact detected
-      lastMotionTime: initTime || Date.now(),
+      lastMotionTime: now,
+      lastAccessTime: now,
       inFallSequence: false,
     });
   }
-  return workerStates.get(workerId);
+  const state = workerStates.get(workerId);
+  state.lastAccessTime = now;
+  return state;
+}
+
+function getStateCount() {
+  return workerStates.size;
+}
+
+function resetStates() {
+  workerStates.clear();
 }
 
 // ── Core magnitude calculator ─────────────────────────────────
@@ -167,4 +199,11 @@ function calibrate(workerId, samples) {
   return { baselineMagnitude: avg, sampleCount: samples.length };
 }
 
-module.exports = { detectEvents, calibrate, THRESHOLDS };
+module.exports = {
+  detectEvents,
+  calibrate,
+  THRESHOLDS,
+  cleanupStaleStates,
+  getStateCount,
+  resetStates,
+};

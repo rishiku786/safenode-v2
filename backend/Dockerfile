@@ -1,14 +1,18 @@
 FROM node:24-alpine
 
-WORKDIR /app
+WORKDIR /app/backend
 
-COPY package.json package-lock.json ./
+COPY backend/package.json backend/package-lock.json ./
 RUN npm ci --omit=dev
 
-COPY . .
+COPY backend/ ./
+COPY docs/openapi.yaml /app/docs/openapi.yaml
 
 ENV NODE_ENV=production
 ENV PORT=5000
+
+RUN chown -R node:node /app
+USER node
 
 EXPOSE 5000
 

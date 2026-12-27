@@ -379,6 +379,7 @@ router.post('/sos', verifyToken, requireRole('worker'), async (req, res) => {
       timestamp: now,
       updatedAt: now,
     });
+    incrementCounter('alertsCreated');
 
     await deliverAlertWithRetry(alert._id);
 

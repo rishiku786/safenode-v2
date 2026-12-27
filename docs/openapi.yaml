@@ -136,10 +136,10 @@ paths:
 
   /metrics:
     get:
-      summary: Non-PII operational counters
+      summary: Non-PII operational counters and gauges
       responses:
         '200':
-          description: Aggregate counters (no user IDs or coordinates)
+          description: Aggregate counters and gauges (no user IDs or coordinates)
           content:
             application/json:
               schema:
@@ -153,7 +153,36 @@ paths:
                       retried: { type: integer }
                       recovered: { type: integer }
                       failed: { type: integer }
+                      httpRequestsTotal: { type: integer }
+                      httpRequestsFailed: { type: integer }
+                      sensorReadingsProcessed: { type: integer }
+                      alertsCreated: { type: integer }
+                      notificationAttempts: { type: integer }
+                      notificationFailures: { type: integer }
+                  gauges:
+                    type: object
+                    properties:
+                      activeSocketConnections: { type: integer }
+                      dbPingDurationMs: { type: number, nullable: true }
+                  http:
+                    type: object
+                    properties:
+                      avgDurationMs: { type: number }
+                      maxDurationMs: { type: number }
+                      failureRate: { type: number }
                   uptimeSec: { type: integer }
+
+  /api-docs:
+    get:
+      summary: Local Swagger UI for interactive API inspection
+      responses:
+        '200': { description: Swagger UI HTML page }
+
+  /api-docs.json:
+    get:
+      summary: Raw OpenAPI JSON specification
+      responses:
+        '200': { description: OpenAPI 3.0 JSON document }
 
   /api/auth/supervisor/register:
     post:

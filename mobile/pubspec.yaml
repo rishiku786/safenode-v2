@@ -16,8 +16,9 @@ dependencies:
   # Location
   geolocator: ^11.0.0           # GPS tracking
 
-  # HTTP
+  # HTTP & Real-Time
   http: ^1.1.0                  # API calls
+  socket_io_client: ^2.0.3+1    # Real-time Socket.IO alerts & sync
 
   # Storage
   shared_preferences: ^2.2.0    # Token + user data persistence

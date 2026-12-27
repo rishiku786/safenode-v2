@@ -1,84 +1,136 @@
 // ============================================================
-// SafeNode — Auth Service
+// SafeNode — Auth & Session Service
+// Supports Worker and Supervisor accounts with safe token storage.
 // ============================================================
 
 import 'dart:convert';
-import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../config/app_config.dart';
+import 'api_service.dart';
 
 class AuthService {
-  static const String BASE_URL = 'https://safenode-api.onrender.com/api';
-  // ↑ Replace with your deployed backend URL
+  static const String _tokenKey = 'token';
+  static const String _roleKey = 'role';
+  static const String _userKey = 'user';
+  static const String _legacyWorkerKey = 'worker';
+
+  static String get baseUrl => AppConfig.apiBaseUrl;
+
+  static ApiService createClient({
+    String? baseUrl,
+    UnauthorizedCallback? onUnauthorized,
+  }) {
+    return ApiService(
+      baseUrl: baseUrl ?? AppConfig.apiBaseUrl,
+      tokenProvider: getToken,
+      onUnauthorized: onUnauthorized ?? logout,
+    );
+  }
 
   static Future<Map<String, dynamic>> login({
     required String email,
     required String password,
+    String role = 'worker',
+    ApiService? api,
   }) async {
+    final client = api ?? createClient();
     try {
-      final response = await http.post(
-        Uri.parse('$BASE_URL/auth/worker/login'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'email': email, 'password': password}),
-      ).timeout(const Duration(seconds: 10));
+      final data = role == 'supervisor'
+          ? await client.loginSupervisor(email: email, password: password)
+          : await client.loginWorker(email: email, password: password);
 
-      final data = jsonDecode(response.body);
+      final token = data['token'] as String?;
+      final profile = (role == 'supervisor' ? data['supervisor'] : data['worker'])
+          as Map<String, dynamic>?;
 
-      if (response.statusCode == 200 && data['token'] != null) {
+      if (token != null && profile != null) {
         final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('token',  data['token']);
-        await prefs.setString('worker', jsonEncode(data['worker']));
-        return {'success': true, 'worker': data['worker']};
+        await prefs.setString(_tokenKey, token);
+        await prefs.setString(_roleKey, role);
+        await prefs.setString(_userKey, jsonEncode(profile));
+        if (role == 'worker') {
+          await prefs.setString(_legacyWorkerKey, jsonEncode(profile));
+        }
+        return {'success': true, 'role': role, 'user': profile, 'worker': profile};
       }
-
-      return {'success': false, 'error': data['error'] ?? 'Login failed'};
+      return {'success': false, 'error': 'Invalid login response'};
+    } on ApiException catch (e) {
+      return {'success': false, 'error': e.message};
     } catch (e) {
-      return {'success': false, 'error': 'Network error: $e'};
+      return {'success': false, 'error': 'Unexpected error: $e'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> register({
+    required String role,
+    required String name,
+    required String email,
+    required String phone,
+    required String password,
+    required String site,
+    String? employeeId,
+    String? supervisorId,
+    ApiService? api,
+  }) async {
+    final client = api ?? createClient();
+    try {
+      final created = role == 'supervisor'
+          ? await client.registerSupervisor(
+              name: name,
+              email: email,
+              phone: phone,
+              password: password,
+              site: site,
+            )
+          : await client.registerWorker(
+              name: name,
+              employeeId: employeeId ?? '',
+              email: email,
+              phone: phone,
+              password: password,
+              site: site,
+              supervisorId: supervisorId,
+            );
+      return {'success': true, 'user': created};
+    } on ApiException catch (e) {
+      return {'success': false, 'error': e.message};
+    } catch (e) {
+      return {'success': false, 'error': 'Unexpected error: $e'};
     }
   }
 
   static Future<String?> getToken() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('token');
+    return prefs.getString(_tokenKey);
+  }
+
+  static Future<String> getRole() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_roleKey) ?? 'worker';
+  }
+
+  static Future<Map<String, dynamic>?> getCurrentUser() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_userKey) ?? prefs.getString(_legacyWorkerKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      return Map<String, dynamic>.from(jsonDecode(raw) as Map);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<String?> getCurrentUserId() async {
+    final user = await getCurrentUser();
+    final id = user?['id'] ?? user?['_id'];
+    return id?.toString();
   }
 
   static Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('token');
-    await prefs.remove('worker');
-  }
-}
-
-// ============================================================
-// SafeNode — API Service
-// ============================================================
-
-class ApiService {
-  static const String BASE_URL = 'https://safenode-api.onrender.com/api';
-
-  static Future<Map<String, dynamic>> postSensorData(
-      Map<String, dynamic> data) async {
-    final token = await AuthService.getToken();
-    final response = await http.post(
-      Uri.parse('$BASE_URL/sensors/data'),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
-      },
-      body: jsonEncode(data),
-    ).timeout(const Duration(seconds: 5));
-
-    return jsonDecode(response.body);
-  }
-
-  static Future<void> postSOS(Map<String, dynamic>? gps) async {
-    final token = await AuthService.getToken();
-    await http.post(
-      Uri.parse('$BASE_URL/alerts/sos'),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
-      },
-      body: jsonEncode({'gps': gps}),
-    ).timeout(const Duration(seconds: 5));
+    await prefs.remove(_tokenKey);
+    await prefs.remove(_roleKey);
+    await prefs.remove(_userKey);
+    await prefs.remove(_legacyWorkerKey);
   }
 }

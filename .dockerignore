@@ -1,0 +1,12 @@
+node_modules
+backend/node_modules
+.git
+.env
+.env.*
+backend/.env
+backend/.env.*
+coverage
+backend/coverage
+*.log
+npm-debug.log*
+mobile/build
