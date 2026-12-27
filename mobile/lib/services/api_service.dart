@@ -53,8 +53,9 @@ class ApiService {
 
   Future<Map<String, String>> _headers({bool auth = true}) async {
     final headers = <String, String>{'Content-Type': 'application/json'};
-    if (auth && _tokenProvider != null) {
-      final token = await _tokenProvider();
+    final tokenProvider = _tokenProvider;
+    if (auth && tokenProvider != null) {
+      final token = await tokenProvider();
       if (token != null && token.isNotEmpty) {
         headers['Authorization'] = 'Bearer $token';
       }
@@ -116,8 +117,9 @@ class ApiService {
       }
     }
 
-    if (response.statusCode == 401 && auth && _onUnauthorized != null) {
-      await _onUnauthorized();
+    final onUnauthorized = _onUnauthorized;
+    if (response.statusCode == 401 && auth && onUnauthorized != null) {
+      await onUnauthorized();
     }
 
     if (response.statusCode >= 200 && response.statusCode < 300) {

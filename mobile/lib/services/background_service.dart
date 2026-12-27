@@ -7,7 +7,6 @@ import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
-import 'package:flutter_background_service_android/flutter_background_service_android.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:sensors_plus/sensors_plus.dart';
@@ -93,7 +92,7 @@ void onBackgroundServiceStart(ServiceInstance service) async {
   gpsTimer = Timer.periodic(const Duration(seconds: 10), (_) async {
     try {
       latestPosition = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.balanced,
+        desiredAccuracy: LocationAccuracy.medium,
         timeLimit: const Duration(seconds: 8),
       );
     } catch (_) {}
