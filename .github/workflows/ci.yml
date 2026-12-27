@@ -1,0 +1,38 @@
+name: SafeNode Backend CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+
+      - name: Run AI detection unit tests
+        run: npm test
+
+      - name: Run API, Authz, Socket.IO, Reliability & Perf tests
+        env:
+          NODE_ENV: test
+          JWT_SECRET: ci_ephemeral_test_secret_only
+          ALERT_CANCEL_WINDOW_MS: '60000'
+        run: npm run test:api

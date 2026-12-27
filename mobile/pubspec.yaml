@@ -1,0 +1,42 @@
+name: safenode
+description: SafeNode — Smart Worker Safety Monitoring App
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Sensors
+  sensors_plus: ^4.0.2          # Accelerometer + Gyroscope
+
+  # Location
+  geolocator: ^11.0.0           # GPS tracking
+
+  # HTTP
+  http: ^1.1.0                  # API calls
+
+  # Storage
+  shared_preferences: ^2.2.0    # Token + user data persistence
+
+  # Notifications
+  flutter_local_notifications: ^17.0.0   # Local alert popups
+  firebase_messaging: ^14.7.0            # FCM push notifications
+  firebase_core: ^2.24.0
+
+  # Background service
+  flutter_background_service: ^5.0.5    # Keep monitoring alive
+
+  # UI
+  cupertino_icons: ^1.0.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+flutter:
+  uses-material-design: true

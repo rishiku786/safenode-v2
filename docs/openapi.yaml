@@ -1,0 +1,511 @@
+openapi: 3.0.3
+info:
+  title: SafeNode Worker Safety Monitoring API
+  version: 1.0.0
+  description: >
+    REST API for SafeNode worker sensor ingestion, fall/inactivity detection,
+    manual SOS alerts, supervisor assignment, and offline alert reconciliation.
+    All examples use synthetic fixtures and fake credentials.
+
+servers:
+  - url: http://localhost:5000
+    description: Local development server
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          example: Forbidden
+
+    GpsPayload:
+      type: object
+      required: [lat, lng]
+      properties:
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+          example: 28.6139
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+          example: 77.2090
+        accuracy:
+          type: number
+          minimum: 0
+          example: 5
+        altitude:
+          type: number
+          example: 220
+
+    SensorReadingRequest:
+      type: object
+      required: [accel]
+      properties:
+        eventId:
+          type: string
+          maxLength: 128
+          pattern: '^[A-Za-z0-9_.:-]+$'
+          example: evt-sensor-001
+        accel:
+          type: object
+          required: [x, y, z]
+          properties:
+            x: { type: number, example: 1.2 }
+            y: { type: number, example: 9.5 }
+            z: { type: number, example: 1.8 }
+        gyro:
+          type: object
+          properties:
+            x: { type: number, example: 0.1 }
+            y: { type: number, example: 0.1 }
+            z: { type: number, example: 0.05 }
+        gps:
+          $ref: '#/components/schemas/GpsPayload'
+        timestamp:
+          type: string
+          format: date-time
+          example: '2026-01-01T10:00:00.000Z'
+
+    AlertRecord:
+      type: object
+      properties:
+        _id: { type: string, example: '65f000000000000000000101' }
+        workerId: { type: string, example: '65f000000000000000000011' }
+        supervisorId: { type: string, example: '65f000000000000000000001' }
+        eventId: { type: string, example: 'sos:evt-sos-001' }
+        type:
+          type: string
+          enum: [FALL_DETECTED, INACTIVITY_DETECTED, MANUAL_SOS, CRASH_DETECTED]
+        status:
+          type: string
+          enum: [SENT, ACKNOWLEDGED, RESOLVED, CANCELLED]
+        version: { type: integer, example: 1 }
+        deliveryStatus:
+          type: string
+          enum: [PENDING, EMITTED, DELIVERED, FAILED, SKIPPED]
+        deliveryAttempts: { type: integer, example: 1 }
+        gps:
+          type: object
+          properties:
+            lat: { type: number, example: 28.6139 }
+            lng: { type: number, example: 77.2090 }
+        timestamp: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        emittedAt: { type: string, format: date-time }
+        acknowledgedAt: { type: string, format: date-time }
+        viewedAt: { type: string, format: date-time }
+        resolvedAt: { type: string, format: date-time }
+        cancelledAt: { type: string, format: date-time }
+        notes: { type: string }
+
+paths:
+  /health:
+    get:
+      summary: Process liveness check
+      responses:
+        '200':
+          description: Server process is up
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: OK }
+                  time: { type: string, format: date-time }
+
+  /ready:
+    get:
+      summary: Database readiness check
+      responses:
+        '200':
+          description: MongoDB connection verified
+        '503':
+          description: MongoDB disconnected
+
+  /metrics:
+    get:
+      summary: Non-PII operational counters
+      responses:
+        '200':
+          description: Aggregate counters (no user IDs or coordinates)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  counters:
+                    type: object
+                    properties:
+                      accepted: { type: integer }
+                      duplicate: { type: integer }
+                      retried: { type: integer }
+                      recovered: { type: integer }
+                      failed: { type: integer }
+                  uptimeSec: { type: integer }
+
+  /api/auth/supervisor/register:
+    post:
+      summary: Register a supervisor (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, phone, password, site]
+              properties:
+                name: { type: string, example: Admin One }
+                email: { type: string, example: a1@example.test }
+                phone: { type: string, example: '9000000001' }
+                password: { type: string, example: demo-pass-a1 }
+                site: { type: string, example: Mine Block-1 }
+      responses:
+        '201': { description: Supervisor created }
+        '400': { description: Missing required fields }
+        '409': { description: Account already exists }
+
+  /api/auth/supervisor/login:
+    post:
+      summary: Supervisor login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, example: a1@example.test }
+                password: { type: string, example: demo-pass-a1 }
+      responses:
+        '200': { description: JWT token + supervisor profile }
+        '401': { description: Invalid credentials }
+
+  /api/auth/worker/register:
+    post:
+      summary: Register a worker (optionally linked to a supervisor)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, employeeId, email, phone, password, site]
+              properties:
+                name: { type: string, example: Worker One }
+                employeeId: { type: string, example: EMP-001 }
+                email: { type: string, example: u1@example.test }
+                phone: { type: string, example: '8000000001' }
+                password: { type: string, example: demo-pass-u1 }
+                site: { type: string, example: Mine Block-1 }
+                supervisorId: { type: string, example: '65f000000000000000000001' }
+      responses:
+        '201': { description: Worker created }
+        '400': { description: Missing fields or invalid supervisorId }
+        '404': { description: Supervisor not found }
+        '409': { description: Account already exists }
+
+  /api/auth/worker/login:
+    post:
+      summary: Worker login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, example: u1@example.test }
+                password: { type: string, example: demo-pass-u1 }
+      responses:
+        '200': { description: JWT token + worker profile }
+        '401': { description: Invalid credentials }
+
+  /api/workers:
+    get:
+      summary: List workers assigned to authenticated supervisor
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Assigned workers array }
+        '403': { description: Forbidden for non-supervisors }
+
+  /api/workers/me:
+    get:
+      summary: Get authenticated worker profile
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Worker profile }
+        '403': { description: Forbidden for non-workers }
+
+  /api/workers/fcm-token:
+    put:
+      summary: Update worker FCM push token
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, example: fake-fcm-u1 }
+      responses:
+        '200': { description: Updated }
+
+  /api/workers/link-request:
+    post:
+      summary: Worker requests linking or reassignment to a supervisor
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [supervisorId]
+              properties:
+                supervisorId: { type: string, example: '65f000000000000000000002' }
+      responses:
+        '200': { description: Link request pending supervisor confirmation }
+        '404': { description: Supervisor not found }
+
+  /api/supervisors/me:
+    get:
+      summary: Get authenticated supervisor profile
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Supervisor profile }
+
+  /api/supervisors/fcm-token:
+    put:
+      summary: Update supervisor FCM push token
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, example: fake-fcm-a1 }
+      responses:
+        '200': { description: Updated }
+
+  /api/supervisors/workers/{workerId}/approve-link:
+    patch:
+      summary: Target supervisor confirms a pending worker link/reassignment
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: workerId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Worker linked; previous supervisor socket access revoked }
+        '403': { description: No pending request for this supervisor }
+        '404': { description: Worker not found }
+
+  /api/supervisors/workers/{workerId}:
+    delete:
+      summary: Unlink currently assigned worker
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: workerId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Worker unlinked }
+        '403': { description: Forbidden }
+
+  /api/sensors/data:
+    post:
+      summary: Ingest single sensor reading and run fall/inactivity detection
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SensorReadingRequest'
+      responses:
+        '200': { description: Saved reading (and alertId if triggered, or duplicate replay) }
+        '400': { description: Invalid sensor payload }
+        '403': { description: Worker role required }
+
+  /api/sensors/batch:
+    post:
+      summary: Ingest offline batch readings with optional per-item eventId dedupe
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [readings]
+              properties:
+                readings:
+                  type: array
+                  maxItems: 500
+                  items:
+                    $ref: '#/components/schemas/SensorReadingRequest'
+      responses:
+        '200': { description: Batch processed count and triggered alerts }
+        '400': { description: Invalid batch payload }
+
+  /api/sensors/history/{workerId}:
+    get:
+      summary: Get sensor history for own worker or currently assigned worker
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: workerId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: before
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        '200': { description: 'Array (default) or paginated { data, pagination }' }
+        '403': { description: Not assigned to this worker }
+
+  /api/alerts:
+    get:
+      summary: List alerts scoped to current assignment
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, example: unresolved }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200': { description: 'Array (default) or paginated { data, pagination }' }
+
+  /api/alerts/sync:
+    get:
+      summary: Cursor-based reconciliation of missed/updated alerts
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: since
+          in: query
+          schema: { type: string, format: date-time }
+        - name: afterId
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 100 }
+      responses:
+        '200': { description: Stably ordered alerts and next cursor }
+
+  /api/alerts/sos:
+    post:
+      summary: Trigger manual SOS alert from worker
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                eventId: { type: string, example: evt-sos-001 }
+                gps:
+                  $ref: '#/components/schemas/GpsPayload'
+      responses:
+        '201': { description: SOS alert created }
+        '200': { description: Idempotent duplicate SOS replay }
+
+  /api/alerts/{id}/acknowledge:
+    patch:
+      summary: Acknowledge SENT alert (assigned supervisor only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Alert acknowledged }
+        '403': { description: Not assigned supervisor }
+        '409': { description: Invalid state transition }
+
+  /api/alerts/{id}/view:
+    patch:
+      summary: Mark alert viewed (assigned supervisor only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: viewedAt recorded }
+
+  /api/alerts/{id}/resolve:
+    patch:
+      summary: Resolve SENT or ACKNOWLEDGED alert (assigned supervisor only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                notes: { type: string, maxLength: 500, example: Verified worker safe }
+      responses:
+        '200': { description: Alert resolved }
+        '403': { description: Not assigned supervisor }
+        '409': { description: Already cancelled or resolved }
+
+  /api/alerts/{id}/cancel:
+    patch:
+      summary: Cancel own SENT alert within cancellation window (worker only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, maxLength: 300, example: Accidental trigger }
+      responses:
+        '200': { description: Alert cancelled }
+        '403': { description: Not owning worker }
+        '409': { description: Window expired or already acknowledged/resolved }

@@ -1,0 +1,23 @@
+# SafeNode — Render Deployment Config
+# File: render.yaml (place in repo root)
+
+services:
+  - type: web
+    name: safenode-api
+    runtime: node
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 5000
+      - key: MONGO_URI
+        sync: false          # Set manually in Render dashboard
+      - key: JWT_SECRET
+        generateValue: true  # Render auto-generates a secure value
+      - key: FIREBASE_SERVICE_ACCOUNT
+        sync: false          # Set manually in Render dashboard
+    autoDeploy: true

@@ -1,0 +1,34 @@
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - safenode_mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      NODE_ENV: development
+      PORT: "5000"
+      MONGO_URI: mongodb://mongo:27017/safenode
+      JWT_SECRET: local_dev_change_me_not_for_production
+      ALERT_CANCEL_WINDOW_MS: "60000"
+      ALERT_RETRY_MAX: "3"
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+volumes:
+  safenode_mongo_data:
